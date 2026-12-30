@@ -28,6 +28,7 @@ public:
     /* 0x020 */ nlColour mHighlightColour;
     /* 0x024 */ MenuList<TLComponentInstance> mMenuItems;
     /* 0x238 */ ButtonComponent mButtons;
+    float mPortEdgeShift; // PORT: outward shift applied to off-frame menu fly-in keyframes
 }; // total size: 0x25C
 
 #endif // _SHMAINMENU_H_

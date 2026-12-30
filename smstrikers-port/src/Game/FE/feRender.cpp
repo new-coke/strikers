@@ -340,6 +340,14 @@ static inline uintptr_t glAllocSetMatrix(const nlMatrix4& matrix)
  */
 unsigned char FERender::RenderImageInstance(const TLImageInstance* pTLImageInstance)
 {
+    // PORT: sfx* instances are sound-trigger dummies (see SoundKeyframeTrigger::Update) whose
+    // placeholder button texture sits past the 4:3 edge and shows in widescreen while ramping
+    // opacity up to 255. Skip drawing them; SoundKeyframeTrigger still fires their audio.
+    if (pTLImageInstance->m_szName[0] == 's'
+        && pTLImageInstance->m_szName[1] == 'f'
+        && pTLImageInstance->m_szName[2] == 'x')
+        return 1;
+
     uintptr_t textureHandle;
 
     nlColour colour = pTLImageInstance->GetAssetColour();
@@ -384,6 +392,16 @@ unsigned char FERender::RenderImageInstance(const TLImageInstance* pTLImageInsta
 
             if (100.0f * xScale >= designWidth * 0.99f)
             {
+                const float halfDesign = 0.5f * designWidth;
+                const float extra = 0.5f * (frameWidth - designWidth);
+                const float halfW = 50.0f * xScale;
+                const float tx = matTM.m41;
+                const float left = tx - halfW;
+                const float right = tx + halfW;
+                const bool axisAligned =
+                    (matTM.e2[0][1] > -0.01f && matTM.e2[0][1] < 0.01f &&
+                     matTM.e2[1][0] > -0.01f && matTM.e2[1][0] < 0.01f);
+
                 // ... and only when there is nothing left in the texture to distort.
                 const PlatTexture* pTex = glx_GetTex(textureHandle, false, false);
                 const float texWidth = (pTex != NULL) ? (float)pTex->m_Width : 0.0f;
@@ -425,7 +443,32 @@ unsigned char FERender::RenderImageInstance(const TLImageInstance* pTLImageInsta
                     }
                 }
 
-                if (alreadyMagnified)
+                if (axisAligned && (right <= -halfDesign + 1.0f || left >= halfDesign - 1.0f))
+                {
+                    // Completely off-screen horizontally in 4:3 (e.g. a retracted menu highlight bar):
+                    // do not widen it back into the widescreen margin.
+                }
+                else if (axisAligned && left <= -halfDesign + 1.0f && right < halfDesign - 1.0f && halfW > 0.0f)
+                {
+                    // Anchored to the left edge only (e.g. main menu or left double-highlight bar):
+                    // extend only the left edge to the widescreen border so the right edge stays aligned.
+                    const float widenOne = (2.0f * halfW + extra) / (2.0f * halfW);
+                    matTM.e2[0][0] *= widenOne;
+                    matTM.e2[0][1] *= widenOne;
+                    matTM.e2[0][2] *= widenOne;
+                    matTM.m41 -= 0.5f * extra;
+                }
+                else if (axisAligned && right >= halfDesign - 1.0f && left > -halfDesign + 1.0f && halfW > 0.0f)
+                {
+                    // Anchored to the right edge only (e.g. right double-highlight bar):
+                    // extend only the right edge to the widescreen border so the left edge stays aligned.
+                    const float widenOne = (2.0f * halfW + extra) / (2.0f * halfW);
+                    matTM.e2[0][0] *= widenOne;
+                    matTM.e2[0][1] *= widenOne;
+                    matTM.e2[0][2] *= widenOne;
+                    matTM.m41 += 0.5f * extra;
+                }
+                else if (alreadyMagnified)
                 {
                     const float widen = frameWidth / designWidth;
                     matTM.e2[0][0] *= widen;

@@ -37,6 +37,7 @@ public:
     /* 0x0C */ nlMatrix4 m_matView;
     /* 0x4C */ unsigned long m_uRenderView;
     /* 0x50 */ FESceneResource m_feSceneResourceHandle; // size 0x20
+    float mPortHighlightShift; // PORT: outward shift currently applied to off-frame menu highlight bars
 }; // total size: 0x70
 
 #endif // _FESCENE_H_

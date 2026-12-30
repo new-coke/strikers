@@ -14,6 +14,7 @@
 #include "port/fe_clone.h"
 #include "port/input.h"
 #include "port/overlay.h"
+#include "NL/gl/gl.h" // PORT: glGetOrthographicWidth
 #include "NL/gl/glStruct.h"
 #include "NL/nlLocalization.h"
 #include "NL/nlPrint.h"
@@ -346,6 +347,7 @@ SHMainMenu::SHMainMenu()
     , m_itemDescriptions(NULL)
     , mMenuItems()
     , mButtons()
+    , mPortEdgeShift(0.0f)
 {
     mHighlightColour = MenuHighliteColour;
 }
@@ -372,6 +374,44 @@ static BackgroundScene* GetBackgroundScene()
 /**
  * Offset/Address/Size: 0xA3C | 0x800AA498 | size: 0x8C0
  */
+// PORT: shift main-menu fly-in keyframes that start past the 4:3 edge outward to the widescreen edge.
+static void PortShiftMainMenuSlides(FEPresentation* presentation, float delta)
+{
+    if (presentation == NULL || delta == 0.0f)
+        return;
+
+    const float designEdge = 0.5f * glGetOrthographicHeight() * (4.0f / 3.0f);
+
+    for (TLSlide* slide = nlDLRingGetStart(presentation->m_slides); slide != NULL; slide = slide->m_next)
+    {
+        for (FEAnimation* anim = nlDLRingGetStart(slide->m_animations); anim != NULL; anim = anim->m_next)
+        {
+            if (anim->m_cast_type == 1 && anim->m_type == eAnimPosition)
+            {
+                v3AnimationKeyframe* head = (v3AnimationKeyframe*)anim->m_DLRingHead;
+                for (v3AnimationKeyframe* key = nlDLRingGetStart(head); key != NULL; key = key->m_next)
+                {
+                    float* values[3] = { &key->pKeyFrameDataX.m_fPoint, &key->pKeyFrameDataX.m_fControl1,
+                                         &key->pKeyFrameDataX.m_fControl2 };
+                    for (int i = 0; i < 3; i++)
+                    {
+                        if (*values[i] > designEdge)
+                            *values[i] += delta;
+                        else if (*values[i] < -designEdge)
+                            *values[i] -= delta;
+                    }
+                    if (nlDLRingIsEnd(head, key))
+                        break;
+                }
+            }
+            if (nlDLRingIsEnd(slide->m_animations, anim))
+                break;
+        }
+        if (nlDLRingIsEnd(presentation->m_slides, slide))
+            break;
+    }
+}
+
 void SHMainMenu::SceneCreated()
 {
     typedef MenuItem<TLComponentInstance>::Callback MenuCallback;
@@ -483,6 +523,16 @@ void SHMainMenu::SceneCreated()
         TLSlide* slide = presentation->m_currentSlide;
         BaseSceneHandler::Update(slide->m_start + slide->m_duration);
         FEAudio::EnableSounds(true);
+    }
+    {
+        float shift = 0.5f * (glGetOrthographicWidth() - glGetOrthographicHeight() * (4.0f / 3.0f));
+        if (shift < 0.0f)
+            shift = 0.0f;
+        if (shift != mPortEdgeShift)
+        {
+            PortShiftMainMenuSlides(presentation, shift - mPortEdgeShift);
+            mPortEdgeShift = shift;
+        }
     }
     mMenuItems.RunCallbackOnCurrent(ON_HIGHLIGHT);
     mSnapMenuIntoPosition = true;
@@ -633,6 +683,18 @@ void SHMainMenu::CloseItem(TLComponentInstance* compinstance)
  */
 void SHMainMenu::Update(float fDeltaT)
 {
+    {
+        FEPresentation* pres = m_pFEScene->m_pFEPackage->GetPresentation();
+        float shift = 0.5f * (glGetOrthographicWidth() - glGetOrthographicHeight() * (4.0f / 3.0f));
+        if (shift < 0.0f)
+            shift = 0.0f;
+        if (shift != mPortEdgeShift)
+        {
+            PortShiftMainMenuSlides(pres, shift - mPortEdgeShift);
+            mPortEdgeShift = shift;
+        }
+    }
+
     BaseSceneHandler::Update(fDeltaT);
     mButtons.CentreButtons();
 
